@@ -187,7 +187,7 @@ echo "Third-party package import completed."
 # arrives and the ONU stays on the driver default (xgpon) -> stuck at O1 on an
 # EPON line. The patched pon.init bounces the netdev when the running mode lags
 # behind the configuration, which also makes the LuCI page apply immediately.
-CI_HERE="$(cd "$(dirname "$0")" && pwd)"
+CI_HERE="$(cd "$(dirname "$0")" && pwd)"; [ -d "$CI_HERE/fix" ] || CI_HERE="$(cd "$CI_HERE/.." && pwd)"
 PON_INIT=feeds/pon_userspace/airoha-ponctl/files/pon.init
 if [ -f "$PON_INIT" ]; then
   if patch -p1 --dry-run -d feeds/pon_userspace < "$CI_HERE/fix/0001-pon-init-apply-stored-mode-immediately.patch" >/dev/null 2>&1; then
