@@ -179,3 +179,27 @@ python3 "$(dirname "$0")/adjust-feed-packages.py" .
 rm -rf ./tmp
 
 echo "Third-party package import completed."
+
+# --- PON line-mode fix (from myjdesert/Actions-PonWrt-HG5582A) ---
+# airoha_xpon_set_mode_locked() stores a requested mode in configured_mode and
+# only rebuilds PCS/SerDes on the *next* ndo_open, while returning success.
+# netifd brings pon0 up before /etc/init.d/pon runs, so that activation never
+# arrives and the ONU stays on the driver default (xgpon) -> stuck at O1 on an
+# EPON line. The patched pon.init bounces the netdev when the running mode lags
+# behind the configuration, which also makes the LuCI page apply immediately.
+CI_HERE="$(cd "$(dirname "$0")" && pwd)"
+PON_INIT=feeds/pon_userspace/airoha-ponctl/files/pon.init
+if [ -f "$PON_INIT" ]; then
+  if patch -p1 --dry-run -d feeds/pon_userspace < "$CI_HERE/fix/0001-pon-init-apply-stored-mode-immediately.patch" >/dev/null 2>&1; then
+    patch -p1 -d feeds/pon_userspace < "$CI_HERE/fix/0001-pon-init-apply-stored-mode-immediately.patch"
+    echo 'PON line-mode fix: patched pon.init'
+  else
+    echo '::warning::upstream pon.init changed, falling back to full replacement'
+    install -m 0755 "$CI_HERE/fix/pon.init" "$PON_INIT"
+  fi
+  grep -q needs_reactivation "$PON_INIT" || { echo 'ERROR: PON fix did not land'; exit 1; }
+  sh -n "$PON_INIT" || { echo 'ERROR: pon.init syntax error'; exit 1; }
+  echo 'PON line-mode fix: verified'
+else
+  echo 'ERROR: pon.init missing, cannot apply PON line-mode fix'; exit 1
+fi
